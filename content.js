@@ -101,6 +101,28 @@ function buildDefinitionEntries(definition, translation) {
   return list.map((entry) => ({ ...entry, pos: entry.pos || posByNum[entry.num] || "" }));
 }
 
+// Shared by the preview card and the selection toolbar's options row —
+// a round button that speaks `word` aloud, toggling to a pause icon (and
+// back) while it's actually playing.
+function createPlayButton(word) {
+  const playBtn = document.createElement("button");
+  playBtn.className = "vocabcatcher-play-btn";
+  playBtn.title = "Play pronunciation";
+  playBtn.innerHTML = '<span class="vocabcatcher-play-icon"></span>';
+  playBtn.addEventListener("click", (evt) => {
+    evt.preventDefault();
+    evt.stopPropagation();
+    if (playBtn.classList.contains("is-playing")) {
+      window.speechSynthesis.cancel();
+      setPlayingState(playBtn, false);
+      if (currentPlayBtn === playBtn) currentPlayBtn = null;
+      return;
+    }
+    speakEnglish(word, playBtn);
+  });
+  return playBtn;
+}
+
 // Builds the shared preview-card header (term + play button + optional
 // add button / "⋮" options menu) inside `previewBox` and returns the
 // empty body element for the caller to fill with a loading message or
@@ -118,21 +140,7 @@ function renderPreviewCard(previewBox, word, { addBtn, menu } = {}) {
   const actions = document.createElement("div");
   actions.className = "vocabcatcher-preview-actions";
 
-  const playBtn = document.createElement("button");
-  playBtn.className = "vocabcatcher-play-btn";
-  playBtn.title = "Play pronunciation";
-  playBtn.innerHTML = '<span class="vocabcatcher-play-icon"></span>';
-  playBtn.addEventListener("click", (evt) => {
-    evt.preventDefault();
-    evt.stopPropagation();
-    if (playBtn.classList.contains("is-playing")) {
-      window.speechSynthesis.cancel();
-      setPlayingState(playBtn, false);
-      if (currentPlayBtn === playBtn) currentPlayBtn = null;
-      return;
-    }
-    speakEnglish(word, playBtn);
-  });
+  const playBtn = createPlayButton(word);
 
   if (addBtn) actions.appendChild(addBtn);
   actions.appendChild(playBtn);
@@ -438,6 +446,19 @@ if (document.readyState === "complete" || document.readyState === "interactive")
   document.addEventListener("DOMContentLoaded", runInitialHighlight);
 }
 
+// Lets the popup/side panel ask "which of your saved words are actually
+// on this page" for the "on this page" stat/filter, without re-scanning
+// the page itself — reuses whatever highlightSavedWordsIn() already
+// found rather than duplicating that regex walk.
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type === "GET_MATCHED_WORDS") {
+    const words = Array.from(document.querySelectorAll(".vocabcatcher-highlight"))
+      .map((el) => (el.dataset.vocabWord || "").trim().toLowerCase())
+      .filter(Boolean);
+    sendResponse({ words: Array.from(new Set(words)) });
+  }
+});
+
 // Keeps highlighting in sync when a word is saved/deleted elsewhere
 // (the popup, another tab, or the background queue retrying) while this
 // page stays open.
@@ -683,11 +704,13 @@ document.addEventListener("mouseup", (e) => {
 
   const saveBtn = document.createElement("button");
   saveBtn.className = "vocabcatcher-btn vocabcatcher-save-btn";
-  saveBtn.textContent = "+ Save word";
+  saveBtn.textContent = "Add";
 
   const translateBtn = document.createElement("button");
   translateBtn.className = "vocabcatcher-btn vocabcatcher-translate-btn";
   translateBtn.textContent = "译 Translate";
+
+  const playBtn = createPlayButton(text);
 
   const previewBox = document.createElement("div");
   previewBox.className = "vocabcatcher-preview";
@@ -715,6 +738,7 @@ document.addEventListener("mouseup", (e) => {
 
   optionsRow.appendChild(saveBtn);
   optionsRow.appendChild(translateBtn);
+  optionsRow.appendChild(playBtn);
   floatingToolbar.appendChild(optionsRow);
   floatingToolbar.appendChild(previewBox);
 

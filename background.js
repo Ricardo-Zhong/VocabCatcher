@@ -6,6 +6,8 @@ const QUEUE_KEY = "vocabcatcher_queue";
 const DELETE_QUEUE_KEY = "vocabcatcher_delete_queue"; // words pending removal from the sheet
 const NOTE_QUEUE_KEY = "vocabcatcher_note_queue"; // {word, note} edits pending delivery to the sheet
 const LOG_KEY = "vocabcatcher_log"; // recent items for popup display, kept locally
+const SHEET_URL_KEY = "vocabcatcher_sheet_url"; // cached spreadsheet URL, for the popup's "Open Google Sheet" link
+const OPEN_MODE_KEY = "vocabcatcher_open_mode"; // "sidepanel" (default) | "popup" — which surface the toolbar icon opens
 
 // Words currently mid-delete. flushQueue() checks this before sending a
 // queued save — otherwise a save that was queued moments earlier (e.g.
@@ -22,7 +24,39 @@ chrome.runtime.onInstalled.addListener(() => {
     title: 'Save "%s" to VocabCatcher',
     contexts: ["selection"]
   });
+  applyOpenMode();
 });
+chrome.runtime.onStartup.addListener(applyOpenMode);
+
+// Neither manifest declares a default_popup — instead this toggles the
+// action between the two ways of opening its UI, based on the user's
+// Settings choice:
+//   - "popup": setPopup registers popup.html, so clicking the toolbar
+//     icon always shows the compact popup.
+//   - "sidepanel" (default): setPopup is cleared and
+//     setPanelBehavior({openPanelOnActionClick:true}) makes that same
+//     click open the side panel directly instead.
+// Either way, the compact popup's own "Open side panel" button and the
+// side panel's own Settings link stay independently reachable regardless
+// of which mode is active.
+//
+// Setting a popup does NOT implicitly cancel openPanelOnActionClick —
+// that's a separate flag Chrome keeps around, and once it's been set to
+// true it keeps opening the side panel on icon click even with a popup
+// registered (this is what made switching to "popup" mode silently not
+// work). So the popup branch must explicitly flip it back to false, not
+// just leave it as whatever it was before.
+async function applyOpenMode() {
+  const data = await chrome.storage.sync.get([OPEN_MODE_KEY]);
+  const usePopup = data[OPEN_MODE_KEY] === "popup";
+  if (usePopup) {
+    await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
+    await chrome.action.setPopup({ popup: "popup.html" });
+  } else {
+    await chrome.action.setPopup({ popup: "" });
+    await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+  }
+}
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === "vocabcatcher-save-selection" && info.selectionText) {
@@ -59,6 +93,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true; // async response
   } else if (message.type === "FETCH_TRANSLATION") {
     fetchTranslation(message.text).then((result) => sendResponse(result));
+    return true; // async response
+  } else if (message.type === "SET_OPEN_MODE") {
+    chrome.storage.sync.set({ [OPEN_MODE_KEY]: message.mode }, () => {
+      applyOpenMode()
+        .then(() => sendResponse({ ok: true }))
+        .catch(() => sendResponse({ ok: false }));
+    });
     return true; // async response
   }
 });
@@ -353,6 +394,9 @@ async function setNote(payload) {
 // Fetches the sheet's full current word list (source of truth). Returns
 // null if not configured or unreachable, so callers can tell "nothing to
 // sync against right now" apart from "the sheet is genuinely empty".
+// Also caches the spreadsheet's own URL (SHEET_URL_KEY) as a side effect —
+// the popup's "Open Google Sheet" link reads that instead of re-fetching,
+// since the Web App URL itself doesn't reveal the spreadsheet's URL.
 async function fetchSheetWords() {
   const settings = await chrome.storage.sync.get(["webAppUrl"]);
   const webAppUrl = settings.webAppUrl;
@@ -367,6 +411,7 @@ async function fetchSheetWords() {
     if (!res.ok) return null;
     const data = await res.json().catch(() => null);
     if (!data || data.status !== "ok" || !Array.isArray(data.items)) return null;
+    if (data.sheetUrl) await chrome.storage.local.set({ [SHEET_URL_KEY]: data.sheetUrl });
     return data.items;
   } catch (e) {
     return null;

@@ -1,0 +1,111 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>VocabCatcher</title>
+    <link rel="stylesheet" href="common.css" />
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <header>
+      <div class="header-title">
+        <img class="header-icon" src="icons/icon16.png" alt="" />
+        <h1>VocabCatcher</h1>
+        <span id="word-count" class="word-count"></span>
+        <span id="week-count" class="week-count"></span>
+      </div>
+      <div class="header-right">
+        <span id="status-pill" class="status-pill" title="Sync status">
+          <span class="status-pill-dot"></span>
+          <span id="status-pill-text" class="status-pill-text"></span>
+        </span>
+        <button id="retry-btn" class="link-btn">Retry</button>
+      </div>
+    </header>
+
+    <section id="setup-section" style="display: none">
+      <p class="hint">
+        Paste your Google Apps Script Web App URL to enable Google Sheets sync.
+      </p>
+      <div class="input-row">
+        <input
+          id="webapp-url"
+          type="text"
+          placeholder="https://script.google.com/macros/s/xxxxx/exec" />
+        <button id="save-url-btn">Save</button>
+      </div>
+      <p id="setup-status" class="hint"></p>
+
+      <p class="hint" style="margin-top: 10px"></p>
+      <div class="open-mode-toggle-row">
+        <span id="open-mode-label-sidepanel" class="open-mode-label"
+          >Side panel</span
+        >
+        <button
+          type="button"
+          id="open-mode-toggle"
+          class="toggle-switch"
+          role="switch"
+          aria-checked="false"
+          aria-label="Default open mode">
+          <span class="toggle-thumb"></span>
+        </button>
+        <span id="open-mode-label-popup" class="open-mode-label">Popup</span>
+      </div>
+      <p
+        id="open-mode-hint"
+        class="hint open-mode-hint"
+        style="display: none"></p>
+    </section>
+
+    <section id="add-section">
+      <div class="input-row">
+        <input id="manual-word" type="text" placeholder="Add a word/phrase" />
+        <button id="add-btn">Add</button>
+      </div>
+    </section>
+
+    <section id="search-section">
+      <div class="search-row">
+        <span class="search-icon"></span>
+        <input
+          id="search-input"
+          type="text"
+          placeholder="Search words, definitions, notes"
+          autocomplete="off" />
+        <span id="search-count" class="search-count"></span>
+      </div>
+    </section>
+
+    <div id="filter-row" class="filter-row">
+      <button class="filter-chip active" data-filter="all">All</button>
+      <button class="filter-chip" data-filter="page">
+        This page<span id="filter-page-count"></span>
+      </button>
+      <button class="filter-chip" data-filter="unsynced">Unsynced</button>
+      <button class="filter-chip" data-filter="noted">Noted</button>
+    </div>
+
+    <section id="list-section">
+      <div class="list-header">
+        <span id="list-header-label">RECENT SAVES</span>
+      </div>
+      <ul id="word-list"></ul>
+    </section>
+
+    <footer id="popup-footer">
+      <a
+        id="sheet-link"
+        class="link-btn"
+        href="#"
+        target="_blank"
+        rel="noopener"
+        >Open Google Sheet</a
+      >
+      <button id="settings-link" class="link-btn">Settings</button>
+    </footer>
+
+    <script src="common.js"></script>
+    <script src="sidepanel.js"></script>
+  </body>
+</html>

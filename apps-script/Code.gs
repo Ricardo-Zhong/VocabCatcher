@@ -193,9 +193,13 @@ function handleTranslate_(word) {
 // Returns every saved word/context/date as-is, so the extension can
 // reconcile its local cache against the sheet — the source of truth —
 // instead of trusting whatever it happened to cache on this device.
+// Also includes the spreadsheet's own URL so the popup's "Open Google
+// Sheet" link can jump straight there without the user having to paste a
+// second URL anywhere — the Web App URL alone doesn't reveal it.
 function handleList_(sheet) {
+  const sheetUrl = SpreadsheetApp.getActiveSpreadsheet().getUrl();
   const lastRow = sheet.getLastRow();
-  if (lastRow <= 1) return jsonResponse_({ status: "ok", items: [] });
+  if (lastRow <= 1) return jsonResponse_({ status: "ok", items: [], sheetUrl: sheetUrl });
 
   const values = sheet.getRange(2, 1, lastRow - 1, 6).getValues();
   const items = values
@@ -209,7 +213,7 @@ function handleList_(sheet) {
       savedAt: row[0] instanceof Date ? row[0].toISOString() : ""
     }));
 
-  return jsonResponse_({ status: "ok", items: items });
+  return jsonResponse_({ status: "ok", items: items, sheetUrl: sheetUrl });
 }
 
 // Uses the free dictionaryapi.dev service — no API key needed.

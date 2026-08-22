@@ -1,40 +1,95 @@
-<!DOCTYPE html>
+<!doctype html>
 <html>
-<head>
-  <meta charset="utf-8" />
-  <title>VocabCatcher</title>
-  <link rel="stylesheet" href="popup.css" />
-</head>
-<body>
-  <header>
-    <h1>VocabCatcher</h1>
-    <span id="status-dot" class="status-dot" title="Sync status"></span>
-  </header>
+  <head>
+    <meta charset="utf-8" />
+    <title>VocabCatcher</title>
+    <link rel="stylesheet" href="common.css" />
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <div class="header-title">
+        <img class="header-icon" src="icons/icon16.png" alt="" />
+        <h1>VocabCatcher</h1>
+      </div>
+      <span id="status-pill" class="status-pill" title="Sync status">
+        <span class="status-pill-dot"></span>
+        <span id="status-pill-text" class="status-pill-text"></span>
+      </span>
+    </header>
 
-  <section id="setup-section">
-    <p class="hint">Paste your Google Apps Script Web App URL to enable Google Sheets sync.</p>
-    <div class="input-row">
-      <input id="webapp-url" type="text" placeholder="https://script.google.com/macros/s/xxxxx/exec" />
-      <button id="save-url-btn">Save</button>
-    </div>
-    <p id="setup-status" class="hint"></p>
-  </section>
+    <button id="open-panel-btn" class="primary-btn">Open side panel</button>
 
-  <section id="add-section">
-    <div class="input-row">
-      <input id="manual-word" type="text" placeholder="Add a word/phrase manually" />
-      <button id="add-btn">Add</button>
-    </div>
-  </section>
+    <section id="add-section">
+      <div class="input-row">
+        <input id="manual-word" type="text" placeholder="Quick add a word" />
+        <button id="add-btn">Add</button>
+      </div>
+    </section>
 
-  <section id="list-section">
-    <div class="list-header">
-      <span>Recent saves</span>
-      <button id="retry-btn" class="link-btn">Retry sync</button>
-    </div>
-    <ul id="word-list"></ul>
-  </section>
+    <section id="stats-row">
+      <div class="stat">
+        <span id="stat-total" class="stat-num"></span>
+        <span class="stat-label">saved</span>
+      </div>
+      <div class="stat">
+        <span id="stat-week" class="stat-num"></span>
+        <span class="stat-label">this week</span>
+      </div>
+      <div class="stat">
+        <span id="stat-page" class="stat-num"></span>
+        <span class="stat-label">on this page</span>
+      </div>
+    </section>
 
-  <script src="popup.js"></script>
-</body>
+    <section id="setup-section" style="display: none">
+      <p class="hint">
+        Paste your Google Apps Script Web App URL to enable Google Sheets sync.
+      </p>
+      <div class="input-row">
+        <input
+          id="webapp-url"
+          type="text"
+          placeholder="https://script.google.com/macros/s/xxxxx/exec" />
+        <button id="save-url-btn">Save</button>
+      </div>
+      <p id="setup-status" class="hint"></p>
+
+      <p class="hint" style="margin-top: 10px"></p>
+      <div class="open-mode-toggle-row">
+        <span id="open-mode-label-sidepanel" class="open-mode-label"
+          >Side panel</span
+        >
+        <button
+          type="button"
+          id="open-mode-toggle"
+          class="toggle-switch"
+          role="switch"
+          aria-checked="false"
+          aria-label="Default open mode">
+          <span class="toggle-thumb"></span>
+        </button>
+        <span id="open-mode-label-popup" class="open-mode-label">Popup</span>
+      </div>
+      <p
+        id="open-mode-hint"
+        class="hint open-mode-hint"
+        style="display: none"></p>
+    </section>
+
+    <footer id="popup-footer">
+      <a
+        id="sheet-link"
+        class="link-btn"
+        href="#"
+        target="_blank"
+        rel="noopener"
+        >Open Google Sheet</a
+      >
+      <button id="settings-link" class="link-btn">Settings</button>
+    </footer>
+
+    <script src="common.js"></script>
+    <script src="popup.js"></script>
+  </body>
 </html>
