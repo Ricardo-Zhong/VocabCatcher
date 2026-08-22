@@ -1,0 +1,226 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  width: 320px;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  margin: 0;
+  padding: 12px;
+  color: #1a1a1a;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+h1 {
+  font-size: 15px;
+  margin: 0;
+}
+
+.status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ccc;
+}
+
+.status-dot.connected {
+  background: #1f9d55;
+}
+.status-dot.pending {
+  background: #e0a800;
+}
+
+#setup-section,
+#add-section {
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #eee;
+}
+
+.hint {
+  font-size: 11px;
+  color: #777;
+  margin: 4px 0;
+}
+
+input[type="text"] {
+  width: 100%;
+  padding: 6px 8px;
+  font-size: 12px;
+  border: 1px solid #ddd;
+  border-radius: 5px;
+  margin-bottom: 6px;
+}
+
+.input-row {
+  display: flex;
+  gap: 6px;
+}
+
+.input-row input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.input-row button {
+  flex-shrink: 0;
+}
+
+button {
+  background: #1a1a1a;
+  color: #fff;
+  border: none;
+  border-radius: 5px;
+  padding: 6px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #333;
+}
+
+.link-btn {
+  background: none;
+  color: #555;
+  text-decoration: underline;
+  padding: 0;
+  font-size: 11px;
+}
+
+.list-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+#word-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+#word-list li {
+  padding: 6px 0;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.word-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.w-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.w-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.w-note-btn {
+  background: none;
+  color: #555;
+  border: 1px solid #ddd;
+  padding: 3px 8px;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.w-note-btn:hover {
+  background: #555;
+  color: #fff;
+}
+
+.w-delete-btn {
+  background: none;
+  color: #c0392b;
+  border: 1px solid #f0c4c0;
+  padding: 3px 8px;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.w-delete-btn:hover {
+  background: #c0392b;
+  color: #fff;
+}
+
+.w-note-editor {
+  margin-top: 6px;
+}
+
+.w-note-textarea {
+  width: 100%;
+  min-height: 50px;
+  padding: 6px 8px;
+  font-size: 12px;
+  font-family: inherit;
+  border: 1px solid #ddd;
+  border-radius: 5px;
+  resize: vertical;
+  box-sizing: border-box;
+}
+
+.w-note-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.w-note-save-btn {
+  font-size: 11px;
+  padding: 4px 10px;
+}
+
+.w-term {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.w-definition {
+  font-size: 11px;
+  color: #777;
+  margin-top: 2px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+.w-definition.expanded {
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+  overflow: visible;
+}
+
+.w-toggle {
+  background: none;
+  color: #1a1a1a;
+  border: none;
+  padding: 2px 0 0;
+  font-size: 11px;
+  text-decoration: underline;
+  display: none;
+}
