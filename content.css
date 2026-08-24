@@ -12,11 +12,46 @@
   gap: 3px;
 }
 
+/* Wraps translateBtn + playBtn so they read as one seamless pill (text
+   left, play triangle right) instead of two separate rounded shapes. */
+.vocabcatcher-translate-group {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  background: #1a1a1a;
+  border-radius: 999px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  transition: background 0.15s ease;
+}
+
+.vocabcatcher-translate-group:hover {
+  background: #333;
+}
+
+.vocabcatcher-translate-group .vocabcatcher-translate-btn {
+  background: transparent;
+  box-shadow: none;
+  padding-right: 3px;
+}
+
+.vocabcatcher-translate-group .vocabcatcher-translate-btn:hover {
+  background: transparent;
+}
+
+.vocabcatcher-translate-group .vocabcatcher-play-btn {
+  background: transparent;
+  margin-right: 4px;
+}
+
+.vocabcatcher-translate-group .vocabcatcher-play-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
 .vocabcatcher-btn {
   background: #1a1a1a;
   color: #fff;
   border: none;
-  border-radius: 6px;
+  border-radius: 999px;
   padding: 6px 10px;
   font-size: 13px;
   cursor: pointer;
@@ -28,6 +63,11 @@
 
 .vocabcatcher-btn:hover {
   background: #333;
+}
+
+.vocabcatcher-save-btn {
+  font-size: 12px;
+  padding: 4px 8px;
 }
 
 .vocabcatcher-save-btn.vocabcatcher-saved {
@@ -50,13 +90,13 @@
 }
 
 .vocabcatcher-preview {
-  background: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   color: #1a1a1a;
   border: 1px solid rgba(0, 0, 0, 0.08);
-  border-radius: 10px;
-  padding: 10px 12px;
+  border-radius: 18px;
+  padding: 8px 10px;
   font-size: 13px;
   width: 260px;
   max-width: 320px;
@@ -68,6 +108,15 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+/* Word + play button + part-of-speech, left-aligned in one row — the
+   "⋮"/Add stay in .vocabcatcher-preview-actions on the right. */
+.vocabcatcher-preview-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .vocabcatcher-preview-term {
@@ -181,9 +230,9 @@
 }
 
 .vocabcatcher-play-btn {
-  width: 20px;
-  height: 20px;
-  min-width: 20px;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
   border-radius: 50%;
   background: #1a1a1a;
   border: none;
@@ -212,16 +261,16 @@
 .vocabcatcher-play-icon {
   width: 0;
   height: 0;
-  border-top: 4px solid transparent;
-  border-bottom: 4px solid transparent;
-  border-left: 5px solid #fff;
-  margin-left: 3px;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 6px solid #fff;
+  margin-left: 4px;
 }
 
 /* Two-bar pause icon shown while this word is actually being spoken */
 .vocabcatcher-play-btn.is-playing .vocabcatcher-play-icon {
-  width: 8px;
-  height: 9px;
+  width: 10px;
+  height: 11px;
   border: none;
   margin-left: 0;
   position: relative;
@@ -232,8 +281,8 @@
   content: "";
   position: absolute;
   top: 0;
-  width: 3px;
-  height: 9px;
+  width: 4px;
+  height: 11px;
   background: #fff;
 }
 
@@ -249,11 +298,16 @@
   font-size: 10px;
   color: #999;
   font-style: italic;
-  margin-top: 3px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.vocabcatcher-preview-pos:empty {
+  display: none;
 }
 
 .vocabcatcher-preview-body {
-  margin-top: 6px;
+  margin-top: 2px;
 }
 
 .vocabcatcher-def-plain {
@@ -289,4 +343,59 @@
 
 .vocabcatcher-def-text {
   color: #1a1a1a;
+}
+
+.vocabcatcher-more-senses-link {
+  display: inline-block;
+  background: none;
+  color: #1a1a1a;
+  text-decoration: underline;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  margin-top: 4px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.vocabcatcher-more-senses-link:hover {
+  background: none;
+  color: #555;
+}
+
+.vocabcatcher-divider {
+  margin-top: 6px;
+  border-top: 1px dashed #ddd;
+}
+
+.vocabcatcher-note-display {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.vocabcatcher-note-label {
+  flex-shrink: 0;
+  color: #999;
+}
+
+.vocabcatcher-note-text {
+  color: #1a1a1a;
+}
+
+.vocabcatcher-context {
+  margin-top: 6px;
+  font-size: 11px;
+  color: #888;
+  font-style: italic;
+}
+
+.vocabcatcher-context mark {
+  background: #ffe9a8;
+  color: #1a1a1a;
+  font-style: normal;
+  border-radius: 2px;
+  padding: 0 1px;
 }

@@ -18,7 +18,7 @@ const MAX_MEANINGS = 3;
 // a browser (GET request) to confirm the live deployment actually
 // matches this file — Executions/logs can be slow or unreliable to
 // check, but this is immediate and needs no login to the script editor.
-const SCRIPT_VERSION = "2026-08-23-note-column";
+const SCRIPT_VERSION = "2026-08-23-translate-preview-definition";
 
 function getSheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -95,26 +95,7 @@ function doPost(e) {
       }
     }
 
-    const lookup = getMeanings_(word);
-    let definition, translation;
-    if (lookup.failed) {
-      // The dictionary API errored/timed out — distinguish this from a
-      // word that legitimately has no entry, so it doesn't silently look
-      // identical to "nothing to define" in the sheet.
-      definition = "(dictionary lookup failed)";
-      translation = translateToChinese_(word);
-    } else if (lookup.meanings.length > 0) {
-      // Multiple distinct senses (e.g. "bank" as a financial institution
-      // vs. a riverbank) — number them so the word/definition/translation
-      // columns line up sense-by-sense instead of collapsing into one.
-      definition = lookup.meanings.map((m, i) => `${i + 1}. (${m.pos}) ${m.definition}`).join("  ");
-      translation = lookup.meanings.map((m, i) => `${i + 1}. ${translateToChinese_(m.definition)}`).join("  ");
-    } else {
-      // Multi-word phrases aren't covered by the dictionary API, so fall
-      // back to a single whole-phrase translation as before.
-      definition = "";
-      translation = translateToChinese_(word);
-    }
+    const { definition, translation } = buildDefinitionAndTranslation_(word);
 
     sheet.appendRow([
       data.savedAt ? new Date(data.savedAt) : new Date(),
@@ -180,22 +161,54 @@ function handleSetNote_(sheet, word, note) {
   return jsonResponse_({ status: updatedCount > 0 ? "ok" : "not-found", count: updatedCount });
 }
 
-// Ad-hoc translation for words not yet saved (the selection toolbar's
-// live preview) — runs the exact same translateToChinese_ used at save
-// time, so the preview matches what would actually end up in the sheet
-// instead of drifting from a different translation service.
+// Ad-hoc lookup for words not yet saved (the selection toolbar's live
+// preview, and the highlight menu's fallback when a saved word somehow
+// isn't cached yet) — runs the exact same dictionary lookup + translation
+// used at save time, so the preview matches what would actually end up in
+// the sheet instead of showing only a bare translation.
 function handleTranslate_(word) {
   const text = (word || "").trim();
   if (!text) return jsonResponse_({ status: "error", message: "No word provided" });
-  return jsonResponse_({ status: "ok", translation: translateToChinese_(text) });
+  const { definition, translation } = buildDefinitionAndTranslation_(text);
+  return jsonResponse_({ status: "ok", translation: translation, definition: definition });
+}
+
+// Shared by the save path and the translate-preview path so both produce
+// identical definition/translation text for the same word instead of
+// drifting apart (previously the preview only ran translateToChinese_,
+// dropping the English definition and per-sense numbering entirely).
+function buildDefinitionAndTranslation_(word) {
+  const lookup = getMeanings_(word);
+  if (lookup.failed) {
+    // The dictionary API errored/timed out — distinguish this from a
+    // word that legitimately has no entry, so it doesn't silently look
+    // identical to "nothing to define" in the sheet.
+    return { definition: "(dictionary lookup failed)", translation: translateToChinese_(word) };
+  }
+  if (lookup.meanings.length > 0) {
+    // Multiple distinct senses (e.g. "bank" as a financial institution
+    // vs. a riverbank) — number them so the word/definition/translation
+    // columns line up sense-by-sense instead of collapsing into one.
+    return {
+      definition: lookup.meanings.map((m, i) => `${i + 1}. (${m.pos}) ${m.definition}`).join("  "),
+      translation: lookup.meanings.map((m, i) => `${i + 1}. ${translateToChinese_(m.definition)}`).join("  ")
+    };
+  }
+  // Multi-word phrases aren't covered by the dictionary API, so fall back
+  // to a single whole-phrase translation as before.
+  return { definition: "", translation: translateToChinese_(word) };
 }
 
 // Returns every saved word/context/date as-is, so the extension can
 // reconcile its local cache against the sheet — the source of truth —
 // instead of trusting whatever it happened to cache on this device.
+// Also includes the spreadsheet's own URL so the popup's "Open Google
+// Sheet" link can jump straight there without the user having to paste a
+// second URL anywhere — the Web App URL alone doesn't reveal it.
 function handleList_(sheet) {
+  const sheetUrl = SpreadsheetApp.getActiveSpreadsheet().getUrl();
   const lastRow = sheet.getLastRow();
-  if (lastRow <= 1) return jsonResponse_({ status: "ok", items: [] });
+  if (lastRow <= 1) return jsonResponse_({ status: "ok", items: [], sheetUrl: sheetUrl });
 
   const values = sheet.getRange(2, 1, lastRow - 1, 6).getValues();
   const items = values
@@ -209,7 +222,7 @@ function handleList_(sheet) {
       savedAt: row[0] instanceof Date ? row[0].toISOString() : ""
     }));
 
-  return jsonResponse_({ status: "ok", items: items });
+  return jsonResponse_({ status: "ok", items: items, sheetUrl: sheetUrl });
 }
 
 // Uses the free dictionaryapi.dev service — no API key needed.

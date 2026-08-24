@@ -6,6 +6,23 @@ const QUEUE_KEY = "vocabcatcher_queue";
 const DELETE_QUEUE_KEY = "vocabcatcher_delete_queue"; // words pending removal from the sheet
 const NOTE_QUEUE_KEY = "vocabcatcher_note_queue"; // {word, note} edits pending delivery to the sheet
 const LOG_KEY = "vocabcatcher_log"; // recent items for popup display, kept locally
+const SHEET_URL_KEY = "vocabcatcher_sheet_url"; // cached spreadsheet URL, for the popup's "Open Google Sheet" link
+const OPEN_MODE_KEY = "vocabcatcher_open_mode"; // "sidepanel" (default) | "popup" — which surface the toolbar icon opens
+const DATA_MODE_KEY = "vocabcatcher_data_mode"; // "google" (default) | "local" — where words/definitions live
+
+// Free, no-key-needed replacements for the Apps Script relay's dictionary
+// lookup (LanguageApp/dictionaryapi.dev) — used only in "local" data mode,
+// where there is no Web App URL to relay through. Mirrors
+// apps-script/Code.gs's getMeanings_/translateToChinese_ so the two modes
+// produce the same shape of definition/translation text.
+const DICTIONARY_API = "https://api.dictionaryapi.dev/api/v2/entries/en/";
+const TRANSLATE_API = "https://api.mymemory.translated.net/get";
+const MAX_MEANINGS = 3;
+
+async function getDataMode_() {
+  const settings = await chrome.storage.sync.get([DATA_MODE_KEY]);
+  return settings[DATA_MODE_KEY] === "local" ? "local" : "google";
+}
 
 // Words currently mid-delete. flushQueue() checks this before sending a
 // queued save — otherwise a save that was queued moments earlier (e.g.
@@ -22,7 +39,39 @@ chrome.runtime.onInstalled.addListener(() => {
     title: 'Save "%s" to VocabCatcher',
     contexts: ["selection"]
   });
+  applyOpenMode();
 });
+chrome.runtime.onStartup.addListener(applyOpenMode);
+
+// Neither manifest declares a default_popup — instead this toggles the
+// action between the two ways of opening its UI, based on the user's
+// Settings choice:
+//   - "popup": setPopup registers popup.html, so clicking the toolbar
+//     icon always shows the compact popup.
+//   - "sidepanel" (default): setPopup is cleared and
+//     setPanelBehavior({openPanelOnActionClick:true}) makes that same
+//     click open the side panel directly instead.
+// Either way, the compact popup's own "Open side panel" button and the
+// side panel's own Settings link stay independently reachable regardless
+// of which mode is active.
+//
+// Setting a popup does NOT implicitly cancel openPanelOnActionClick —
+// that's a separate flag Chrome keeps around, and once it's been set to
+// true it keeps opening the side panel on icon click even with a popup
+// registered (this is what made switching to "popup" mode silently not
+// work). So the popup branch must explicitly flip it back to false, not
+// just leave it as whatever it was before.
+async function applyOpenMode() {
+  const data = await chrome.storage.sync.get([OPEN_MODE_KEY]);
+  const usePopup = data[OPEN_MODE_KEY] === "popup";
+  if (usePopup) {
+    await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
+    await chrome.action.setPopup({ popup: "popup.html" });
+  } else {
+    await chrome.action.setPopup({ popup: "" });
+    await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+  }
+}
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === "vocabcatcher-save-selection" && info.selectionText) {
@@ -60,6 +109,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   } else if (message.type === "FETCH_TRANSLATION") {
     fetchTranslation(message.text).then((result) => sendResponse(result));
     return true; // async response
+  } else if (message.type === "IMPORT_WORDS") {
+    importWords(message.payload.items).then((result) => sendResponse(result));
+    return true; // async response
+  } else if (message.type === "SET_OPEN_MODE") {
+    chrome.storage.sync.set({ [OPEN_MODE_KEY]: message.mode }, () => {
+      applyOpenMode()
+        .then(() => sendResponse({ ok: true }))
+        .catch(() => sendResponse({ ok: false }));
+    });
+    return true; // async response
   }
 });
 
@@ -70,9 +129,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 // sheet. `failed: true` distinguishes "unreachable/not configured yet"
 // from a genuinely empty translation.
 async function fetchTranslation(text) {
+  if ((await getDataMode_()) === "local") {
+    return { ...(await buildDefinitionAndTranslationLocal_(text)), failed: false };
+  }
+
   const settings = await chrome.storage.sync.get(["webAppUrl"]);
   const webAppUrl = settings.webAppUrl;
-  if (!webAppUrl) return { translation: "", failed: true };
+  if (!webAppUrl) return { translation: "", definition: "", failed: true };
 
   try {
     const res = await fetch(webAppUrl, {
@@ -80,13 +143,79 @@ async function fetchTranslation(text) {
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({ action: "translate", word: text })
     });
-    if (!res.ok) return { translation: "", failed: true };
+    if (!res.ok) return { translation: "", definition: "", failed: true };
     const data = await res.json().catch(() => null);
-    if (!data || data.status !== "ok") return { translation: "", failed: true };
-    return { translation: data.translation || "", failed: false };
+    if (!data || data.status !== "ok") return { translation: "", definition: "", failed: true };
+    return { translation: data.translation || "", definition: data.definition || "", failed: false };
   } catch (e) {
-    return { translation: "", failed: true };
+    return { translation: "", definition: "", failed: true };
   }
+}
+
+// --- Local data mode: same dictionary+translation shape as
+// apps-script/Code.gs, called directly from the client instead of relayed
+// through a Google Apps Script Web App. dictionaryapi.dev and MyMemory are
+// both free/keyless third-party services (neither is Google), so this mode
+// needs no backend and no account of any kind.
+async function getMeaningsLocal_(text) {
+  const trimmed = (text || "").trim();
+  if (!trimmed || trimmed.split(/\s+/).length > 1) return { meanings: [], failed: false };
+  try {
+    const res = await fetch(DICTIONARY_API + encodeURIComponent(trimmed));
+    if (res.status === 404) return { meanings: [], failed: false }; // word genuinely not in the dictionary
+    if (!res.ok) return { meanings: [], failed: true };
+    const json = await res.json().catch(() => null);
+    const meaningsRaw = (json && json[0] && json[0].meanings) || [];
+    const results = [];
+    for (const meaning of meaningsRaw) {
+      const pos = meaning.partOfSpeech;
+      for (const def of meaning.definitions || []) {
+        if (!def.definition) continue;
+        results.push({ pos, definition: def.definition });
+        if (results.length >= MAX_MEANINGS) return { meanings: results, failed: false };
+      }
+    }
+    return { meanings: results, failed: false };
+  } catch (e) {
+    return { meanings: [], failed: true };
+  }
+}
+
+async function translateToChineseLocal_(text) {
+  if (!text) return "";
+  try {
+    const res = await fetch(`${TRANSLATE_API}?q=${encodeURIComponent(text)}&langpair=en|zh-CN`);
+    if (!res.ok) return "(translation failed)";
+    const data = await res.json().catch(() => null);
+    return (data && data.responseData && data.responseData.translatedText) || "";
+  } catch (e) {
+    return "(translation failed)";
+  }
+}
+
+// Mirrors apps-script/Code.gs's buildDefinitionAndTranslation_.
+async function buildDefinitionAndTranslationLocal_(word) {
+  const lookup = await getMeaningsLocal_(word);
+  if (lookup.failed) {
+    return { definition: "(dictionary lookup failed)", translation: await translateToChineseLocal_(word) };
+  }
+  if (lookup.meanings.length > 0) {
+    const translations = await Promise.all(
+      lookup.meanings.map((m) => translateToChineseLocal_(m.definition))
+    );
+    return {
+      definition: lookup.meanings.map((m, i) => `${i + 1}. (${m.pos}) ${m.definition}`).join("  "),
+      translation: translations.map((t, i) => `${i + 1}. ${t}`).join("  ")
+    };
+  }
+  return { definition: "", translation: await translateToChineseLocal_(word) };
+}
+
+async function isDuplicateLocal_(word) {
+  const wordLower = word.trim().toLowerCase();
+  const localData = await chrome.storage.local.get([LOG_KEY]);
+  const log = localData[LOG_KEY] || [];
+  return log.some((item) => (item.word || "").trim().toLowerCase() === wordLower);
 }
 
 async function saveWord(payload) {
@@ -115,36 +244,50 @@ async function saveWord(payload) {
     savedAt: localItem.savedAt
   };
 
-  // The sheet (checked live by Code.gs) is the source of truth for
-  // dedup — NOT anything cached locally. A local cache would go stale
-  // the moment someone edits the sheet directly (e.g. clearing it), and
-  // then incorrectly block re-saving words that no longer exist there.
-  // So when we're online and configured, send immediately and ask the
-  // sheet whether it's a duplicate, instead of queuing blind.
-  const settings = await chrome.storage.sync.get(["webAppUrl"]);
-  const webAppUrl = settings.webAppUrl;
+  const dataMode = await getDataMode_();
   let duplicate = false;
   let delivered = false;
 
-  if (webAppUrl) {
-    try {
-      const res = await fetch(webAppUrl, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(syncItem)
-      });
-      if (res.ok) {
-        delivered = true;
-        const data = await res.json().catch(() => null);
-        if (data && data.status === "duplicate-skipped") {
-          duplicate = true;
-        } else if (data) {
-          localItem.definition = data.definition || "";
-          localItem.translation = data.translation || "";
+  if (dataMode === "local") {
+    // Nothing to relay to — the local word log itself is the source of
+    // truth for dedup, and there's no queue to deliver to later.
+    duplicate = await isDuplicateLocal_(word);
+    if (!duplicate) {
+      const { definition, translation } = await buildDefinitionAndTranslationLocal_(word);
+      localItem.definition = definition;
+      localItem.translation = translation;
+    }
+    delivered = true;
+  } else {
+    // The sheet (checked live by Code.gs) is the source of truth for
+    // dedup — NOT anything cached locally. A local cache would go stale
+    // the moment someone edits the sheet directly (e.g. clearing it), and
+    // then incorrectly block re-saving words that no longer exist there.
+    // So when we're online and configured, send immediately and ask the
+    // sheet whether it's a duplicate, instead of queuing blind.
+    const settings = await chrome.storage.sync.get(["webAppUrl"]);
+    const webAppUrl = settings.webAppUrl;
+
+    if (webAppUrl) {
+      try {
+        const res = await fetch(webAppUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(syncItem)
+        });
+        if (res.ok) {
+          delivered = true;
+          const data = await res.json().catch(() => null);
+          if (data && data.status === "duplicate-skipped") {
+            duplicate = true;
+          } else if (data) {
+            localItem.definition = data.definition || "";
+            localItem.translation = data.translation || "";
+          }
         }
+      } catch (e) {
+        // offline or unreachable — fall through and queue for later retry
       }
-    } catch (e) {
-      // offline or unreachable — fall through and queue for later retry
     }
   }
 
@@ -177,6 +320,8 @@ async function saveWord(payload) {
 }
 
 async function flushQueue() {
+  if ((await getDataMode_()) === "local") return; // nothing external to flush to
+
   const settings = await chrome.storage.sync.get(["webAppUrl"]);
   const webAppUrl = settings.webAppUrl;
   if (!webAppUrl) return; // not configured yet, items stay queued locally
@@ -274,20 +419,23 @@ async function deleteWord(payload) {
     );
     await chrome.storage.local.set({ [QUEUE_KEY]: queue });
 
-    const settings = await chrome.storage.sync.get(["webAppUrl"]);
-    const webAppUrl = settings.webAppUrl;
-    let delivered = false;
+    const dataMode = await getDataMode_();
+    let delivered = dataMode === "local"; // nothing external to deliver to
 
-    if (webAppUrl) {
-      try {
-        const res = await fetch(webAppUrl, {
-          method: "POST",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ action: "delete", word })
-        });
-        delivered = res.ok;
-      } catch (e) {
-        // offline or unreachable — fall through and queue for later retry
+    if (dataMode === "google") {
+      const settings = await chrome.storage.sync.get(["webAppUrl"]);
+      const webAppUrl = settings.webAppUrl;
+      if (webAppUrl) {
+        try {
+          const res = await fetch(webAppUrl, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ action: "delete", word })
+          });
+          delivered = res.ok;
+        } catch (e) {
+          // offline or unreachable — fall through and queue for later retry
+        }
       }
     }
 
@@ -321,20 +469,23 @@ async function setNote(payload) {
     await chrome.storage.local.set({ [LOG_KEY]: log });
   }
 
-  const settings = await chrome.storage.sync.get(["webAppUrl"]);
-  const webAppUrl = settings.webAppUrl;
-  let delivered = false;
+  const dataMode = await getDataMode_();
+  let delivered = dataMode === "local"; // nothing external to deliver to
 
-  if (webAppUrl) {
-    try {
-      const res = await fetch(webAppUrl, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ action: "note", word, note })
-      });
-      delivered = res.ok;
-    } catch (e) {
-      // offline or unreachable — fall through and queue for later retry
+  if (dataMode === "google") {
+    const settings = await chrome.storage.sync.get(["webAppUrl"]);
+    const webAppUrl = settings.webAppUrl;
+    if (webAppUrl) {
+      try {
+        const res = await fetch(webAppUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "note", word, note })
+        });
+        delivered = res.ok;
+      } catch (e) {
+        // offline or unreachable — fall through and queue for later retry
+      }
     }
   }
 
@@ -353,7 +504,12 @@ async function setNote(payload) {
 // Fetches the sheet's full current word list (source of truth). Returns
 // null if not configured or unreachable, so callers can tell "nothing to
 // sync against right now" apart from "the sheet is genuinely empty".
+// Also caches the spreadsheet's own URL (SHEET_URL_KEY) as a side effect —
+// the popup's "Open Google Sheet" link reads that instead of re-fetching,
+// since the Web App URL itself doesn't reveal the spreadsheet's URL.
 async function fetchSheetWords() {
+  if ((await getDataMode_()) === "local") return null; // local mode has no sheet to fetch
+
   const settings = await chrome.storage.sync.get(["webAppUrl"]);
   const webAppUrl = settings.webAppUrl;
   if (!webAppUrl) return null;
@@ -367,6 +523,7 @@ async function fetchSheetWords() {
     if (!res.ok) return null;
     const data = await res.json().catch(() => null);
     if (!data || data.status !== "ok" || !Array.isArray(data.items)) return null;
+    if (data.sheetUrl) await chrome.storage.local.set({ [SHEET_URL_KEY]: data.sheetUrl });
     return data.items;
   } catch (e) {
     return null;
@@ -426,6 +583,47 @@ async function syncWithSheet() {
 
   await chrome.storage.local.set({ [LOG_KEY]: merged.slice(0, 200) });
   return { ok: true };
+}
+
+// Merges a previously exported word list back into the local log — used by
+// local data mode's Import button (Settings). Add-only and dedup-by-word
+// like syncWithSheet's merge, but the source is a file the user picked
+// instead of a live sheet, so a bad/incomplete file just yields 0 added
+// rather than needing to be told apart from "nothing to sync yet".
+async function importWords(items) {
+  if (!Array.isArray(items)) return { ok: false, added: 0, skipped: 0 };
+
+  const localData = await chrome.storage.local.get([LOG_KEY]);
+  const existingLog = localData[LOG_KEY] || [];
+  const existingWords = new Set(existingLog.map((item) => (item.word || "").trim().toLowerCase()));
+
+  let added = 0;
+  let skipped = 0;
+  const merged = existingLog.slice();
+  for (const raw of items) {
+    const word = ((raw && raw.word) || "").toString().trim();
+    if (!word) continue;
+    const w = word.toLowerCase();
+    if (existingWords.has(w)) {
+      skipped++;
+      continue;
+    }
+    merged.unshift({
+      word: word,
+      context: ((raw.context || word)).toString(),
+      definition: (raw.definition || "").toString(),
+      translation: (raw.translation || "").toString(),
+      note: (raw.note || "").toString(),
+      url: (raw.url || "").toString(),
+      title: (raw.title || "").toString(),
+      savedAt: raw.savedAt || new Date().toISOString()
+    });
+    existingWords.add(w);
+    added++;
+  }
+
+  await chrome.storage.local.set({ [LOG_KEY]: merged.slice(0, 200) });
+  return { ok: true, added, skipped };
 }
 
 // Retry queue every 60 seconds in case of earlier network/config issues
