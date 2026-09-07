@@ -196,6 +196,20 @@ function setPreviewBodyEntries(body, definition, translation, posEl) {
   body.appendChild(list);
 }
 
+// Small "0.4s · MyMemory"-style credit line appended below a freshly
+// completed (not cached/pre-saved) translate lookup, so it's visible how
+// long the lookup actually took and which provider produced it — handy
+// for judging whether a slow/misbehaving provider is worth switching away
+// from in Settings.
+function appendTranslateMeta(body, elapsedMs, provider) {
+  if (!provider) return;
+  const meta = document.createElement("div");
+  meta.className = "vocabcatcher-translate-meta";
+  const seconds = (elapsedMs / 1000).toFixed(elapsedMs < 10000 ? 1 : 0);
+  meta.textContent = `${seconds}s · ${provider}`;
+  body.appendChild(meta);
+}
+
 // Renders an already-saved word's full card content — the same combined
 // definition/translation entries (collapsed behind a "+N more senses"
 // toggle past SENSE_COLLAPSE_THRESHOLD), note, and example sentence as
@@ -360,7 +374,9 @@ function setupTranslateButton(
     const { body, posEl } = renderPreviewCard(previewBox, word, { addBtn });
     setPreviewBodyText(body, "Translating…", posEl);
 
+    const startedAt = performance.now();
     const result = await fetchTranslationPreview(word);
+    const elapsedMs = performance.now() - startedAt;
     if (result.translation || result.definition) {
       setPreviewBodyEntries(
         body,
@@ -368,6 +384,7 @@ function setupTranslateButton(
         result.translation || "",
         posEl,
       );
+      appendTranslateMeta(body, elapsedMs, result.provider);
     } else {
       setPreviewBodyText(
         body,
@@ -786,9 +803,12 @@ function showHighlightMenu(mark) {
   if (cached && cached.translation) {
     renderWordCardBody(body, { ...cached, word }, posEl);
   } else {
+    const startedAt = performance.now();
     fetchTranslationPreview(word).then((result) => {
+      const elapsedMs = performance.now() - startedAt;
       if (result.translation || result.definition) {
         renderWordCardBody(body, { ...result, word }, posEl);
+        appendTranslateMeta(body, elapsedMs, result.provider);
       } else {
         setPreviewBodyText(
           body,

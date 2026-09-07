@@ -108,19 +108,88 @@ const SettingsSection = React.forwardRef(function SettingsSection(
   const [hint, setHint] = React.useState({ text: "", visible: false });
   const [toggleDisabled, setToggleDisabled] = React.useState(false);
   const [importMsg, setImportMsg] = React.useState({ text: "", isError: false });
+  const [translateProvider, setTranslateProvider] = React.useState("mymemory");
+  const [baiduAppId, setBaiduAppId] = React.useState("");
+  const [baiduSecret, setBaiduSecret] = React.useState("");
+  const [youdaoAppKey, setYoudaoAppKey] = React.useState("");
+  const [youdaoSecret, setYoudaoSecret] = React.useState("");
+  const [lingvaInstance, setLingvaInstance] = React.useState("https://lingva.dialectapp.org");
+  const [deeplKey, setDeeplKey] = React.useState("");
+  const [translateMsg, setTranslateMsg] = React.useState({ text: "", color: "" });
   const inputRef = React.useRef(null);
   const importInputRef = React.useRef(null);
 
   React.useEffect(() => {
     chrome.storage.sync.get(
-      ["webAppUrl", "vocabcatcher_open_mode", "vocabcatcher_data_mode"],
+      [
+        "webAppUrl",
+        "vocabcatcher_open_mode",
+        "vocabcatcher_data_mode",
+        "vocabcatcher_translate_provider",
+        "vocabcatcher_translate_baidu_appid",
+        "vocabcatcher_translate_baidu_secret",
+        "vocabcatcher_translate_youdao_appkey",
+        "vocabcatcher_translate_youdao_secret",
+        "vocabcatcher_translate_lingva_instance",
+        "vocabcatcher_translate_deepl_key",
+      ],
       (settings) => {
         if (settings.webAppUrl) setUrl(settings.webAppUrl);
         setMode(settings.vocabcatcher_open_mode === "popup" ? "popup" : "sidepanel");
         setDataMode(settings.vocabcatcher_data_mode === "local" ? "local" : "google");
+        setTranslateProvider(settings.vocabcatcher_translate_provider || "mymemory");
+        setBaiduAppId(settings.vocabcatcher_translate_baidu_appid || "");
+        setBaiduSecret(settings.vocabcatcher_translate_baidu_secret || "");
+        setYoudaoAppKey(settings.vocabcatcher_translate_youdao_appkey || "");
+        setYoudaoSecret(settings.vocabcatcher_translate_youdao_secret || "");
+        setLingvaInstance(settings.vocabcatcher_translate_lingva_instance || "https://lingva.dialectapp.org");
+        setDeeplKey(settings.vocabcatcher_translate_deepl_key || "");
       },
     );
   }, []);
+
+  // Takes effect immediately, same as changeDataMode below — background.js
+  // reads vocabcatcher_translate_provider fresh on every translate call.
+  const changeTranslateProvider = (provider) => {
+    if (provider === translateProvider) return;
+    setTranslateProvider(provider);
+    chrome.storage.sync.set({ vocabcatcher_translate_provider: provider });
+  };
+
+  const saveBaiduCreds = () => {
+    chrome.storage.sync.set(
+      {
+        vocabcatcher_translate_baidu_appid: baiduAppId.trim(),
+        vocabcatcher_translate_baidu_secret: baiduSecret.trim(),
+      },
+      () => setTranslateMsg({ text: "Saved.", color: "#1f9d55" }),
+    );
+  };
+
+  const saveYoudaoCreds = () => {
+    chrome.storage.sync.set(
+      {
+        vocabcatcher_translate_youdao_appkey: youdaoAppKey.trim(),
+        vocabcatcher_translate_youdao_secret: youdaoSecret.trim(),
+      },
+      () => setTranslateMsg({ text: "Saved.", color: "#1f9d55" }),
+    );
+  };
+
+  const saveLingvaInstance = () => {
+    const trimmed = lingvaInstance.trim().replace(/\/+$/, "");
+    chrome.storage.sync.set(
+      { vocabcatcher_translate_lingva_instance: trimmed || "https://lingva.dialectapp.org" },
+      () => setTranslateMsg({ text: "Saved.", color: "#1f9d55" }),
+    );
+  };
+
+  const saveDeeplKey = () => {
+    chrome.storage.sync.set(
+      { vocabcatcher_translate_deepl_key: deeplKey.trim() },
+      () => setTranslateMsg({ text: "Saved.", color: "#1f9d55" }),
+    );
+  };
 
   // Switching modes takes effect immediately (background.js reads
   // vocabcatcher_data_mode fresh on every save/delete/note/sync call) — no
@@ -279,8 +348,8 @@ const SettingsSection = React.forwardRef(function SettingsSection(
       : html`
           <p class="hint">
             Words, definitions and translations are saved on this device
-            only. Lookups use dictionaryapi.dev / MyMemory, and nothing
-            syncs across devices.
+            only. Definitions use dictionaryapi.dev, translations use the
+            service configured below, and nothing syncs across devices.
           </p>
           <div class="input-row">
             <button class="settings-outline-btn" onClick=${handleExport}>Export words</button>
@@ -300,6 +369,107 @@ const SettingsSection = React.forwardRef(function SettingsSection(
             </div>
           `}
         `}
+    <p class="settings-section-label">Translation service</p>
+    <p class="hint">
+      Used for the on-page "译 Translate" preview and every saved word's
+      Chinese translation, in both data source modes. Switch here if
+      translations feel slow or don't load at all.
+    </p>
+    <select
+      class="settings-select"
+      value=${translateProvider}
+      onChange=${(e) => changeTranslateProvider(e.target.value)}>
+      <option value="mymemory">MyMemory (free, no signup)</option>
+      <option value="google">Google Translate (free, no signup)</option>
+      <option value="lingva">Lingva Translate (free, no signup)</option>
+      <option value="deepl">DeepL (needs a free API key)</option>
+      <option value="baidu">百度翻译 Baidu (needs App ID + Secret Key)</option>
+      <option value="youdao">有道翻译 Youdao (needs App Key + Secret)</option>
+    </select>
+    ${translateProvider === "lingva" &&
+    html`
+      <div class="input-row">
+        <input
+          type="text"
+          placeholder="Lingva instance URL"
+          value=${lingvaInstance}
+          onInput=${(e) => setLingvaInstance(e.target.value)}
+        />
+        <button onClick=${saveLingvaInstance}>Save</button>
+      </div>
+      <p class="hint">
+        A privacy-friendly Google Translate proxy — no key needed, but it
+        runs on volunteer-hosted public instances with no uptime
+        guarantee. If translations stop working, try a different instance
+        from the list at
+        <a href="https://github.com/thedaviddelta/lingva-translate" target="_blank" rel="noopener noreferrer">
+          github.com/thedaviddelta/lingva-translate</a>, or self-host one.
+      </p>
+    `}
+    ${translateProvider === "deepl" &&
+    html`
+      <div class="input-row">
+        <input
+          type="password"
+          placeholder="DeepL API key"
+          value=${deeplKey}
+          onInput=${(e) => setDeeplKey(e.target.value)}
+        />
+        <button onClick=${saveDeeplKey}>Save</button>
+      </div>
+      <p class="hint">
+        Free credentials (500k characters/month): sign up at
+        <a href="https://www.deepl.com/pro-api" target="_blank" rel="noopener noreferrer">deepl.com/pro-api</a>.
+        Free-tier keys ending in ":fx" are detected automatically.
+      </p>
+    `}
+    ${translateProvider === "baidu" &&
+    html`
+      <input
+        type="text"
+        placeholder="Baidu App ID"
+        value=${baiduAppId}
+        onInput=${(e) => setBaiduAppId(e.target.value)}
+      />
+      <div class="input-row">
+        <input
+          type="password"
+          placeholder="Baidu Secret Key"
+          value=${baiduSecret}
+          onInput=${(e) => setBaiduSecret(e.target.value)}
+        />
+        <button onClick=${saveBaiduCreds}>Save</button>
+      </div>
+      <p class="hint">
+        Free credentials: register a "通用文本翻译" app at
+        <a href="https://fanyi-api.baidu.com" target="_blank" rel="noopener noreferrer">fanyi-api.baidu.com</a>.
+      </p>
+    `}
+    ${translateProvider === "youdao" &&
+    html`
+      <input
+        type="text"
+        placeholder="Youdao App Key"
+        value=${youdaoAppKey}
+        onInput=${(e) => setYoudaoAppKey(e.target.value)}
+      />
+      <div class="input-row">
+        <input
+          type="password"
+          placeholder="Youdao App Secret"
+          value=${youdaoSecret}
+          onInput=${(e) => setYoudaoSecret(e.target.value)}
+        />
+        <button onClick=${saveYoudaoCreds}>Save</button>
+      </div>
+      <p class="hint">
+        Free credentials: create a "文本翻译" application at
+        <a href="https://ai.youdao.com" target="_blank" rel="noopener noreferrer">ai.youdao.com</a>.
+      </p>
+    `}
+    ${translateMsg.text &&
+    ["lingva", "deepl", "baidu", "youdao"].includes(translateProvider) &&
+    html`<p class="hint" style=${{ color: translateMsg.color || undefined }}>${translateMsg.text}</p>`}
     <p class="settings-section-label">Toolbar icon opens</p>
     <div class="segmented-control" role="group" aria-label="Default open mode">
       <button

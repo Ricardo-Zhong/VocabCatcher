@@ -114,7 +114,8 @@ h1 {
   margin: 4px 0;
 }
 
-input[type="text"] {
+input[type="text"],
+input[type="password"] {
   width: 100%;
   padding: 8px 10px;
   font-size: 13px;
@@ -128,10 +129,22 @@ input[type="text"] {
   gap: 6px;
 }
 
-.input-row input[type="text"] {
+.input-row input[type="text"],
+.input-row input[type="password"] {
   flex: 1;
   min-width: 0;
   margin-bottom: 0;
+}
+
+.settings-select {
+  width: 100%;
+  padding: 8px 10px;
+  font-size: 13px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  margin-bottom: 6px;
+  background: #fff;
+  color: #1a1a1a;
 }
 
 .input-row button {

@@ -392,6 +392,13 @@
   font-style: italic;
 }
 
+.vocabcatcher-translate-meta {
+  margin-top: 6px;
+  font-size: 10px;
+  color: #aaa;
+  text-align: right;
+}
+
 .vocabcatcher-context mark {
   background: #ffe9a8;
   color: #1a1a1a;

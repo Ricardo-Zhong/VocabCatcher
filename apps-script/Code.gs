@@ -18,7 +18,7 @@ const MAX_MEANINGS = 3;
 // a browser (GET request) to confirm the live deployment actually
 // matches this file — Executions/logs can be slow or unreliable to
 // check, but this is immediate and needs no login to the script editor.
-const SCRIPT_VERSION = "2026-08-23-translate-preview-definition";
+const SCRIPT_VERSION = "2026-09-07-client-side-translation";
 
 function getSheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -95,7 +95,24 @@ function doPost(e) {
       }
     }
 
-    const { definition, translation } = buildDefinitionAndTranslation_(word);
+    // Newer extension versions compute the definition/translation
+    // themselves (see background.js's buildDefinitionAndTranslationLocal_)
+    // using whichever translation provider the user picked in Settings,
+    // and send the results along instead of making this script do its own
+    // dictionaryapi.dev/LanguageApp lookup — faster, and lets users who
+    // can't reliably reach Google's translate service pick something else.
+    // Presence of the `translation` key (even "") distinguishes that from
+    // an older extension version, which never sends it and should still
+    // get the old server-side behavior.
+    let definition, translation;
+    if (Object.prototype.hasOwnProperty.call(data, "translation")) {
+      definition = (data.definition || "").toString();
+      translation = (data.translation || "").toString();
+    } else {
+      const built = buildDefinitionAndTranslation_(word);
+      definition = built.definition;
+      translation = built.translation;
+    }
 
     sheet.appendRow([
       data.savedAt ? new Date(data.savedAt) : new Date(),
